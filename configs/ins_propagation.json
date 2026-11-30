@@ -1,0 +1,110 @@
+{
+  "_comment": "This is the JSON configuration file to run the INS Algorithms. ",
+  "log": {
+    "_comment": "Configuration of the Log File (Possible values: DEBUG, INFO, WARN, ERROR, FATAL).",
+    "minimum_level": "DEBUG"
+  },
+
+  "algorithm": {
+    "_comment": "Select the INS algorithm to execute (Possible options are: Sensor Emulator, INS Integration, Loosely Coupled)",
+    "selection": "INS Integration",
+    "trace_files": true
+  },
+
+  "inputs": {
+    "trace_files": true,
+
+    "_comment1": "Select Input data files",
+    "reference_position": {
+      "file": "datasets/ins/test_pva/InputPositionECEF.txt",
+      "_comment": "available forms are LLA (latitude,longitude,altitude), LLD (latitude,longitude,down) or ECEF (cartesian x,y,z)",
+      "form": "ECEF",
+      "units": ["m","m","m"]
+    },
+
+    "reference_velocity": {
+      "file": "datasets/ins/test_pva/InputVelocityECEF.txt",
+      "_comment": "available frames: navigation n (v_eb^n), body b (v_eb^b), ECEF e (v_eb^e)",
+      "frame": "e",
+      "units": ["m/s","m/s","m/s"]
+    },
+
+    "reference_attitude": {
+      "file": "datasets/ins/test_pva/InputAttitudeQuat.txt",
+      "_comment": "available forms: rpy (Roll, Pitch, Yaw) or quat (quaternion). The attitude rotation is from navigation to body frame (RPY_n^b or quat_n^b).",
+      "form": "quat",
+      "units": ["","","", ""]
+    },
+
+    "imu_sensor_file": "sensors/imu_high_end.json",
+    "gps_sensor_file": "",
+
+    "imu":
+    {
+      "accelerometer_file": "datasets/ins/test_pva/true_accel.csv",
+      "gyroscope_file": "datasets/ins/test_pva/true_gyro.csv"
+    }
+  },
+
+  "sensor_emulator":
+  {
+    "attitude":
+    {
+      "_comment0": "Select the attitude state to perform the derivative computation. Available states are 'rpy', 'dcm' or 'quat'",
+      "diff_state": "quat",
+
+      "_comment1": "Select the differentiation method. Available options are 'finite-difference' or 'relative-attitude'",
+      "method": "relative-attitude",
+
+      "_comment2": "Select the finite-difference algorithm. Available options are 'forward-two-point', 'central-two-point', 'forward-three-point', 'backward-three-point', 'central-five-point', 'optimal'",
+      "finite_diff_method": "optimal"
+    },
+    "velocity": {
+      "_comment": "Select the finite-difference algorithm. Available options are 'forward-two-point', 'central-two-point', 'forward-three-point', 'backward-three-point', 'central-five-point', 'optimal'",
+      "finite_diff_method": "forward-two-point"
+    }
+  },
+
+  "ins_integration":
+  {
+    "_comment1": "Configure initial state",
+    "initial_position": {
+      "data": [-2707029.109755442,4688711.955664562,3360431.434122326],
+      "_comment": "available forms are LLA (latitude,longitude,altitude), LLD (latitude,longitude,down) or ECEF (cartesian x,y,z)",
+      "form": "ECEF",
+      "units": ["m","m","m"]
+    },
+
+    "initial_velocity": {
+      "data": [0.0, 0.0, 0.0],
+      "_comment": "available frames: navigation n (v_eb^n), body b (v_eb^b), ECEF e (v_eb^e)",
+      "frame": "e",
+      "units": ["m/s","m/s","m/s"]
+    },
+
+    "initial_attitude": {
+      "data": [0.0, 0.0, 0.0, 1.0],
+      "_comment": "available forms: rpy (Roll, Pitch, Yaw) or quat (quaternion). The attitude rotation is from navigation to body frame (RPY_n^b or quat_n^b).",
+      "form": "quat",
+      "units": ["","","",""]
+    }
+  },
+
+  "output": {
+      "_comment": "select output folder (absolute path) to store the run. Set 'default' to store in default path runs/",
+      "output_path": "default"
+   },
+
+  "performance_evaluation": {
+
+    "run_error_computation": true,
+    "run_residual_analysis": true,
+    "run_plot_manager": true,
+
+    "plot_configs":
+    {
+      "show_plots": true,
+      "save_plots": true
+    }
+  }
+}

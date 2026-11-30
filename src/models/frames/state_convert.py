@@ -229,6 +229,7 @@ def sc_vel_e2n(data_in, pos_lld):
         Each row contains north, east, and down velocity components.
     """
     data_out = np.zeros((len(data_in), 3))
+    pos_lld = pos_lld.reshape(data_in.shape)
     for t in range(data_in.shape[0]):
         v_eb_e = data_in[t, :]
         lld = pos_lld[t, :]

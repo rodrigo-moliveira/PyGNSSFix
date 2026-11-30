@@ -51,6 +51,7 @@ class InsDataManager(Container):
         accel (CSVData): Accelerometer measurements or simulated observations.
         gps: GNSS data object with GNSS data-source configuration.
         imu_sensor: IMU sensor object with sensor configuration.
+        init_pva (dict) : initial PVA state for free integration or estimation
     """
     __slots__ = [
         "ref_pos",
@@ -64,6 +65,7 @@ class InsDataManager(Container):
         "gyro",
         "accel",
         "gps",
+        "init_pva",
         "imu_sensor"]
 
     def __init__(self):
@@ -170,6 +172,7 @@ class InsDataManager(Container):
         # Sensors
         self.imu_sensor = IMU()
         self.gps = None
+        self.init_pva = dict()
 
     def __str__(self):
         return f'{type(self).__name__}( DataManager for INS algorithms )'
@@ -303,6 +306,74 @@ class InsDataManager(Container):
         self.ref_vel_eb_e.update_data_array(vel_eb_e)
 
 
+    def _read_input_ins(self):
+        """ Reads gyroscope and accelerometer measurement data and fills the corresponding attributes """
+        log = get_logger(IO_LOG)
+
+        # Import Gyroscope data
+        file_gyro = config_dict.get("inputs", "imu", "gyroscope_file")
+        log.info(f"reading gyroscope data stored in file {file_gyro}...")
+        self.gyro.read_data(f"{WORKSPACE_PATH}/{file_gyro}")
+
+        # Import Accelerometer data
+        file_accel = config_dict.get("inputs", "imu", "accelerometer_file")
+        log.info(f"reading accelerometer data stored in file {file_accel}...")
+        self.accel.read_data(f"{WORKSPACE_PATH}/{file_gyro}")
+
+        # Import initial position
+        init_pos_data = config_dict.get("ins_integration", "initial_position", "data")
+        pos_form = EnumPositionForm.init_model(config_dict.get("ins_integration", "initial_position", "form"))
+        pos_units = config_dict.get("ins_integration", "initial_position", "units")
+
+        log.info(f"Reading initial position data {init_pos_data}, pos_form={pos_form}...")
+
+        if pos_form == EnumPositionForm.POS_LLA:
+            pos_lla = convert_unit(np.array(init_pos_data), pos_units, self.ref_pos.units)
+            pos_lld = base_convertion(pos_lla, sc_lla2lld)
+        elif pos_form == EnumPositionForm.POS_LLD:
+            pos_lld = convert_unit(np.array(init_pos_data), pos_units, self.ref_pos.units)
+        elif pos_form == EnumPositionForm.POS_ECEF:
+            pos_ecef = convert_unit(np.array(init_pos_data), pos_units, self.ref_pos_ecef.units)
+            pos_lld = base_convertion(pos_ecef, sc_ecef2lld)
+        else:
+            raise AttributeError(f"Position form is not valid. Should be one of "
+                                 f"{EnumPositionForm.show_options()}.")
+        self.init_pva["pos_lld"] = pos_lld
+
+        # Import initial attitude
+        init_att_data = config_dict.get("ins_integration", "initial_attitude", "data")
+        att_form = EnumAttitudeForm.init_model(config_dict.get("ins_integration", "initial_attitude", "form"))
+        att_units = config_dict.get("ins_integration", "initial_attitude", "units")
+
+        log.info(f"Reading initial attitude data {init_att_data}, att_form={att_form}...")
+
+        if att_form == EnumAttitudeForm.RPY:
+            att_euler = convert_unit(np.array(init_att_data), att_units, self.ref_att_euler.units)
+            att_quat = base_convertion(att_euler, sc_euler2quat)
+        elif att_form == EnumAttitudeForm.QUAT:
+            att_quat = np.array(init_att_data)
+        else:
+            raise AttributeError(
+                f"Attitude form is currently not available. Only form available is RPY or QUAT.")
+        self.init_pva["att_quat"] = att_quat
+
+        # Import initial velocity
+        init_vel_data = config_dict.get("ins_integration", "initial_velocity", "data")
+        vel_frame = EnumVelocityFrame.init_model(config_dict.get("ins_integration", "initial_velocity", "frame"))
+        vel_units = config_dict.get("ins_integration", "initial_velocity", "units")
+
+        log.info(f"Reading initial velocity data {init_vel_data}, vel_frame={vel_frame}...")
+
+        if vel_frame == EnumVelocityFrame.FRAME_N:
+            vel_eb_n = convert_unit(np.array(init_vel_data), vel_units, self.ref_vel_eb_n.units)
+        elif vel_frame == EnumVelocityFrame.FRAME_E:
+            vel_eb_e = convert_unit(np.array(init_vel_data), vel_units, self.ref_vel_eb_e.units)
+            vel_eb_n = base_convertion(vel_eb_e, sc_vel_e2n, self.init_pva["pos_lld"])
+        else:
+            raise AttributeError(
+                f"Velocity frame is currently not available. Only navigation frame N and E is available.")
+        self.init_pva["vel_eb_n"] = vel_eb_n
+
     def read_inputs(self, ins_alg: EnumAlgorithmINS, trace_dir):
         """
         Function to read the input data. The data files are read from the user configurations
@@ -327,6 +398,15 @@ class InsDataManager(Container):
             imu_path = config_dict.get("inputs", "imu_sensor_file")
             read_imu_file(f"{WORKSPACE_PATH}/{imu_path}", self.imu_sensor, log=log)
             # Add GNSS file here
+
+        elif ins_alg == EnumAlgorithmINS.INS_INTEGRATION:
+            log.info(f"Reading INS Free Integration Inputs.")
+
+            # Read INS measurements
+            self._read_input_ins()
+
+            # Input Reference PVA data (for comparison / performance manager)
+            # self._read_input_pva()
 
         else:
             raise IOError(f"Unknown Model {ins_alg}")
