@@ -6,6 +6,7 @@ from src.io.config import config_dict, EnumAlgorithmINS
 from src.errors import ConfigError
 from src.common_log import MAIN_LOG, get_logger
 from src.data_mng.ins.ins_data_mng import InsDataManager
+from src.modules.ins.ins_propagation import INSPropagation
 from src.modules.ins.sensor_emulator import SensorEmulator
 from src.modules.performance.ins_performance_manager import INSPerformanceManager
 
@@ -95,5 +96,11 @@ class InsAlgorithmManager:
         if ins_alg == EnumAlgorithmINS.SENSOR_EMULATOR:
             # Running Sensor Emulator
             self.main_log.info(f"Running Sensor Emulator Module")
-            emulator = SensorEmulator(trace_path, data_manager)
-            emulator.compute()
+            alg = SensorEmulator(trace_path, data_manager)
+            alg.compute()
+
+        if ins_alg == EnumAlgorithmINS.INS_INTEGRATION:
+            # Running INS Free Integration
+            self.main_log.info(f"Running INS Free Integration Module")
+            alg = INSPropagation(trace_path, data_manager)
+            alg.compute()

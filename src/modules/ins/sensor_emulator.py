@@ -100,7 +100,7 @@ class SensorEmulator:
 
 
     def __str__(self):
-        return "InsAlgorithm(Sensor Emulation Algorithm)"
+        return "Sensor Emulation Algorithm"
 
     def compute(self):
         """Generate the full set of (noisy) IMU sensor readouts for the current run.

@@ -4,8 +4,7 @@
 import numpy as np
 
 from src.constants import EARTH_ROTATION
-from . import quat_multiply, quat_inverse
-from src.models.frames import frames
+from src.models.frames import frames, quat_multiply, quat_inverse, quat2dcm
 from src.utils.math_utils import vector2skew_symmetric, skew_symmetric2vector
 
 w_ie_e = np.array([0, 0, EARTH_ROTATION])  # in rad/s. This vector is also w_ie_i, although this is not needed
@@ -128,7 +127,7 @@ def compute_w_nb_b_euler(euler_dot, euler):
 
     Note:
         This formulation is singular at θ = ±90° (gimbal lock), just as
-        the Euler-angle parameterisation itself.
+        the Euler-angle parameterization itself.
     """
 
     phi_dot, theta_dot, psi_dot = euler_dot[:]
@@ -210,9 +209,9 @@ def compute_w_nb_b_quat(quat_dot, q_n_b):
     w_nb_b = w[0:3]
     return w_nb_b
 
-###################################
-# N-Frame Mechanization Equations #
-###################################
+###############################################
+# N-Frame Mechanization Equations (Emulation) #
+###############################################
 
 def compute_w_ib_b(c_nb, w_ie_n, w_en_n, w_nb_b):
     """Compute the ideal (true) gyroscope readout via N-frame mechanization.
@@ -347,3 +346,80 @@ def compute_imu_readouts(lld, w_nb_b, v_eb_n, v_eb_n_dot, c_nb):
     f_ib_b = compute_f_ib_b(c_nb, c_en, w_en_n, w_ie_n, v_eb_n_dot, g_eb_e, v_eb_n)
 
     return w_ib_b, f_ib_b
+
+#################################################
+# N-Frame Mechanization Equations (Integration) #
+#################################################
+def ins_diff_eq(lld, quat_n_b, v_eb_n, w_ib_b, f_ib_b):
+
+    # get intermediate vectors
+    w_ie_n = compute_w_ie_n(lld[0])
+    w_en_n, rm_effective, rn_effective = compute_w_en_n(v_eb_n, lld)
+    r_eb_e = np.array(
+        frames.geodetic2cartesian(lld[0], lld[1], -lld[2]))  # remember that altitude is positive downwards!
+    g_eb_e = frames.grav_acceleration(r_eb_e, mode="earth")
+    c_en = frames.latlon2dcm_e_ned(lld[0], lld[1])  # matrix from e to n
+    c_nb = quat2dcm(quat_n_b) # from n to b
+    w_nb_b = w_ib_b - c_nb @ (w_en_n + w_ie_n)
+
+    # attitude dot
+    att_dot = attitude_dot(quat_n_b, w_nb_b, "quat")
+
+    # velocity dot
+    vel_dot = velocity_dot(w_en_n, w_ie_n, c_nb.T, f_ib_b, c_en @ g_eb_e, v_eb_n)
+
+    # position dot
+    lld_dot = position_dot(lld, v_eb_n, rm_effective, rn_effective)
+    return lld_dot, vel_dot, att_dot
+
+def attitude_dot(att, w_nb_b, att_form):
+    if att_form == "euler":
+        phi, theta, psi = att
+
+        phi_dot = (w_nb_b[1] * np.sin(phi) + w_nb_b[2] * np.cos(phi)) * np.tan(theta) + w_nb_b[0]
+        theta_dot = w_nb_b[1] * np.cos(phi) - w_nb_b[2] * np.sin(phi)
+        psi_dot = (w_nb_b[1] * np.sin(phi) + w_nb_b[2] * np.cos(phi)) / np.cos(theta)
+
+        att_dot = np.array([phi_dot, theta_dot, psi_dot])
+
+    elif att_form == "dcm":
+        # d(C_n^b)/dt = -C_n^b * Skew_nb^b
+        c_nb = att
+        skew_nb_b = vector2skew_symmetric(w_nb_b)
+        dcm_dot = -c_nb @ skew_nb_b
+
+        att_dot = dcm_dot
+
+    elif att_form == "quat":
+        # q_dot = 1/2 * w_nb^b ⊗ q_n^b
+        q_n_b = att
+        w_nb_b_quat = np.array([w_nb_b[0], w_nb_b[1], w_nb_b[2], 0.0])
+        q_dot = 0.5 * quat_multiply(w_nb_b_quat, q_n_b)
+
+        att_dot = q_dot
+
+    else:
+        raise ValueError(f"Attitude form {att_form} is not supported.")
+
+    return att_dot
+
+
+
+def velocity_dot(w_en_n, w_ie_n, c_bn, f_ib_b, g_n, v_eb_n):
+
+    # compute skew matrices
+    skew_en_n = vector2skew_symmetric(w_en_n)
+    skew_ie_n = vector2skew_symmetric(w_ie_n)
+
+    v_eb_n_dot = c_bn @ f_ib_b + g_n - (skew_en_n + 2 * skew_ie_n) @ v_eb_n
+
+    return v_eb_n_dot
+
+def position_dot(lld, v_eb_n, rm_effective, rn_effective):
+
+    # get lat, lon and down dots
+    lat_dot = v_eb_n[0] / rm_effective
+    lon_dot = v_eb_n[1] / rn_effective / np.cos(lld[0])
+    d_dot = v_eb_n[2]
+
+    return np.array([lat_dot, lon_dot, d_dot])

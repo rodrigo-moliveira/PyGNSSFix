@@ -78,7 +78,7 @@
     "initial_velocity": {
       "data": [0.0, 0.0, 0.0],
       "_comment": "available frames: navigation n (v_eb^n), body b (v_eb^b), ECEF e (v_eb^e)",
-      "frame": "e",
+      "frame": "n",
       "units": ["m/s","m/s","m/s"]
     },
 

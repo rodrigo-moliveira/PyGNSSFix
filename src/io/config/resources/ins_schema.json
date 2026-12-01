@@ -28,7 +28,7 @@
           "type": "string",
           "enum": [
             "Sensor Emulator",
-            "Free Integration",
+            "INS Integration",
             "Loosely Coupled"
           ]
         },

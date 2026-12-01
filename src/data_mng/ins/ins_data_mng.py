@@ -44,6 +44,19 @@ class InsDataManager(Container):
             angles, using the navigation-to-body rotation convention, RPY_n^b.
         ref_att_quat (CSVData): Reference attitude represented by
             quaternions in scalar-last order [qx, qy, qz, qw], q_n^b.
+        est_pos (CSVData): Estimated geodetic position in latitude,
+            longitude, and down coordinates (LLD). Columns represent
+            latitude [rad], longitude [rad], and down [m].
+        est_pos_ecef (CSVData): Estimated position in Earth-Centered,
+            Earth-Fixed (ECEF) Cartesian coordinates.
+        est_vel_eb_n (CSVData): Estimated velocity of the body with respect
+            to the Earth, expressed in the local North-East-Down (NED) frame.
+        est_vel_eb_e (CSVData): Estimated velocity of the body with respect
+            to the Earth, expressed in the ECEF frame.
+        est_att_euler (CSVData): Estimated attitude represented by Euler
+            angles, using the navigation-to-body rotation convention, RPY_n^b.
+        est_att_quat (CSVData): Estimated attitude represented by
+            quaternions in scalar-last order [qx, qy, qz, qw], q_n^b.
         true_gyro (CSVData): Reference angular-rate data from the gyroscope, w_ib^b.
         true_accel (CSVData): Reference acceleration data from the
             accelerometer, f_ib^b.
@@ -60,6 +73,12 @@ class InsDataManager(Container):
         "ref_vel_eb_e",
         "ref_att_euler",
         "ref_att_quat",
+        "est_pos",
+        "est_pos_ecef",
+        "est_vel_eb_n",
+        "est_vel_eb_e",
+        "est_att_euler",
+        "est_att_quat",
         "true_gyro",
         "true_accel",
         "gyro",
@@ -77,9 +96,9 @@ class InsDataManager(Container):
         """
         super().__init__()
 
-        #######################
-        #    PVA Variables    #
-        #######################
+        #################################
+        #    Reference PVA Variables    #
+        #################################
 
         self.ref_pos = CSVData(name="ref_pos",
             description="Reference position in the navigation (NED) frame, in LLD form",
@@ -128,6 +147,58 @@ class InsDataManager(Container):
              title="Attitude quaternion q_n^b",
              time_cols=[0],
              data_cols=[1, 2, 3, 4])
+
+        #################################
+        #    Reference PVA Variables    #
+        #################################
+
+        self.est_pos = CSVData(name="est_pos",
+            description="Estimated position in the navigation (NED) frame, in LLD form",
+            units=['rad', 'rad', 'm'],
+            legend=['pos_lat', 'pos_lon', 'pos_down'],
+            title="Position (LLD)",
+            time_cols=[0],
+            data_cols=[1, 2, 3])
+
+        self.est_pos_ecef = CSVData(name="est_pos_ecef",
+            description="Estimated position in the ECEF frame",
+            units=['m', 'm', 'm'],
+            legend=['pos_x', 'pos_y', 'pos_z'],
+            title="Position (ECEF)",
+            time_cols=[0],
+            data_cols=[1, 2, 3])
+
+        self.est_vel_eb_n = CSVData(name="est_vel_eb^n",
+            description="Estimated velocity in the navigation frame (NED)",
+            units=['m/s', 'm/s', 'm/s'],
+            legend=['vel_n', 'vel_e', 'vel_d'],
+            title="Velocity v_eb^n (NED)",
+            time_cols=[0],
+            data_cols=[1, 2, 3])
+
+        self.est_vel_eb_e = CSVData(name="est_vel_eb^e",
+            description="Estimated velocity in the Earth Fixed Frame (ECEF)",
+            units=['m/s', 'm/s', 'm/s'],
+            legend=['vel_x', 'vel_y', 'vel_z'],
+            title="Velocity v_eb^e (ECEF)",
+            time_cols=[0],
+            data_cols=[1, 2, 3])
+
+        self.est_att_euler = CSVData(name="est_att_euler",
+             description="Estimated attitude (Euler angles, ZYX convention) from navigation n to body frame b",
+             units=['rad', 'rad', 'rad'],
+             legend=['ref_roll', 'ref_pitch', 'ref_yaw'],
+             title="Attitude (Euler Angles)",
+             time_cols=[0],
+             data_cols=[1, 2, 3])
+
+        self.est_att_quat = CSVData(name="est_att_quat",
+            description="Estimated attitude quaternion (scalar first, Q0 convention) from navigation n to body frame b, q_n^b",
+            units=['', '', '', ''],
+            legend=['q0', 'q1', 'q2', 'q3'],
+            title="Attitude quaternion q_n^b",
+            time_cols=[0],
+            data_cols=[1, 2, 3, 4])
 
         #######################
         # Sensor Measurements #
@@ -318,7 +389,7 @@ class InsDataManager(Container):
         # Import Accelerometer data
         file_accel = config_dict.get("inputs", "imu", "accelerometer_file")
         log.info(f"reading accelerometer data stored in file {file_accel}...")
-        self.accel.read_data(f"{WORKSPACE_PATH}/{file_gyro}")
+        self.accel.read_data(f"{WORKSPACE_PATH}/{file_accel}")
 
         # Import initial position
         init_pos_data = config_dict.get("ins_integration", "initial_position", "data")
