@@ -162,3 +162,42 @@ class CSVData:
                              f"of the input data {dataframe.shape}. Please review.")
 
         self.data = pd.DataFrame(dataframe, columns=["time (sec)"] + self.legend)
+
+    def get_data_for_epoch(self, time: list[float] | np.ndarray) -> np.ndarray | None:
+        """Retrieve data corresponding to a given epoch.
+
+        Matches the provided time values against the specified time columns.
+        All time columns must match simultaneously.
+
+        Args:
+            time: Time values to match, with one value per time column.
+
+        Returns:
+            np.ndarray | None: Data values for the matching epoch, or None
+                if no matching epoch is found.
+
+        Raises:
+            ValueError: If the number of time values differs from the number
+                of time columns.
+        """
+        if isinstance(time, float):
+            time = [time]
+
+        if len(self.time_cols) != len(time):
+            raise ValueError(
+                "The number of time values must match the number of time columns."
+            )
+
+        # Build matching condition
+        mask = np.ones(len(self.data), dtype=bool)
+
+        for col, t in zip(self.time_cols, time):
+            mask &= np.isclose(self.data.iloc[:, col], t, atol=1e-6)
+
+        # Retrieve matching data
+        matches = self.data.loc[mask]
+
+        if matches.empty:
+            return None
+
+        return matches.iloc[0, self.data_cols].to_numpy()

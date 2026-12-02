@@ -68,6 +68,8 @@
   "ins_integration":
   {
     "_comment1": "Configure initial state",
+    "initial_time": 199.98,
+    
     "initial_position": {
       "data": [-2707029.109755442,4688711.955664562,3360431.434122326],
       "_comment": "available forms are LLA (latitude,longitude,altitude), LLD (latitude,longitude,down) or ECEF (cartesian x,y,z)",

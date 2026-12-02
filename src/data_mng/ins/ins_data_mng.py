@@ -4,6 +4,7 @@ import os
 
 from src import WORKSPACE_PATH
 from src.data_mng.csv.csv_data import CSVData
+from src.data_mng.ins.ins_state_space import INSStateSpace
 from src.data_mng.unit_conversions import convert_unit
 from src.io.config import config_dict, EnumPositionForm, EnumAlgorithmINS, EnumVelocityFrame, EnumAttitudeForm
 from src.io.config.import_imu import read_imu_file
@@ -64,7 +65,7 @@ class InsDataManager(Container):
         accel (CSVData): Accelerometer measurements or simulated observations.
         gps: GNSS data object with GNSS data-source configuration.
         imu_sensor: IMU sensor object with sensor configuration.
-        init_pva (dict) : initial PVA state for free integration or estimation
+        init_pva (INSStateSpace) : initial PVA state for free integration or estimation
     """
     __slots__ = [
         "ref_pos",
@@ -243,7 +244,7 @@ class InsDataManager(Container):
         # Sensors
         self.imu_sensor = IMU()
         self.gps = None
-        self.init_pva = dict()
+        self.init_pva = None
 
     def __str__(self):
         return f'{type(self).__name__}( DataManager for INS algorithms )'
@@ -385,11 +386,23 @@ class InsDataManager(Container):
         file_gyro = config_dict.get("inputs", "imu", "gyroscope_file")
         log.info(f"reading gyroscope data stored in file {file_gyro}...")
         self.gyro.read_data(f"{WORKSPACE_PATH}/{file_gyro}")
+        time_gyro = np.array(self.gyro.to_time_array()).flatten()
 
         # Import Accelerometer data
         file_accel = config_dict.get("inputs", "imu", "accelerometer_file")
         log.info(f"reading accelerometer data stored in file {file_accel}...")
         self.accel.read_data(f"{WORKSPACE_PATH}/{file_accel}")
+        time_accel = np.array(self.accel.to_time_array()).flatten()
+
+        if (time_accel != time_gyro).any():
+            raise ValueError(f"Provided INS data (gyro and accel) must have the same time array.")
+
+        # Import and validate initial time
+        time = float(config_dict.get("ins_integration", "initial_time"))
+        if len(np.where(time_gyro == time)) != 1:
+            raise AttributeError(f"Initial time {time} not available in the gyroscope database, or available multiple times.")
+        if len(np.where(time_accel == time)) != 1:
+            raise AttributeError(f"Initial time {time} not available in the accelerometer database, or available multiple times.")
 
         # Import initial position
         init_pos_data = config_dict.get("ins_integration", "initial_position", "data")
@@ -409,7 +422,6 @@ class InsDataManager(Container):
         else:
             raise AttributeError(f"Position form is not valid. Should be one of "
                                  f"{EnumPositionForm.show_options()}.")
-        self.init_pva["pos_lld"] = pos_lld
 
         # Import initial attitude
         init_att_data = config_dict.get("ins_integration", "initial_attitude", "data")
@@ -420,13 +432,12 @@ class InsDataManager(Container):
 
         if att_form == EnumAttitudeForm.RPY:
             att_euler = convert_unit(np.array(init_att_data), att_units, self.ref_att_euler.units)
-            att_quat = base_convertion(att_euler, sc_euler2quat)
+            q_n_b = base_convertion(att_euler, sc_euler2quat)
         elif att_form == EnumAttitudeForm.QUAT:
-            att_quat = np.array(init_att_data)
+            q_n_b = np.array(init_att_data)
         else:
             raise AttributeError(
                 f"Attitude form is currently not available. Only form available is RPY or QUAT.")
-        self.init_pva["att_quat"] = att_quat
 
         # Import initial velocity
         init_vel_data = config_dict.get("ins_integration", "initial_velocity", "data")
@@ -443,7 +454,7 @@ class InsDataManager(Container):
         else:
             raise AttributeError(
                 f"Velocity frame is currently not available. Only navigation frame N and E is available.")
-        self.init_pva["vel_eb_n"] = vel_eb_n
+        self.init_pva = INSStateSpace(time, pos_lld, vel_eb_n, q_n_b)
 
     def read_inputs(self, ins_alg: EnumAlgorithmINS, trace_dir):
         """

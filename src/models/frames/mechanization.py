@@ -4,6 +4,7 @@
 import numpy as np
 
 from src.constants import EARTH_ROTATION
+from src.data_mng.ins.ins_state_space import INSStateSpace
 from src.models.frames import frames, quat_multiply, quat_inverse, quat2dcm
 from src.utils.math_utils import vector2skew_symmetric, skew_symmetric2vector
 
@@ -350,7 +351,19 @@ def compute_imu_readouts(lld, w_nb_b, v_eb_n, v_eb_n_dot, c_nb):
 #################################################
 # N-Frame Mechanization Equations (Integration) #
 #################################################
-def ins_diff_eq(lld, quat_n_b, v_eb_n, w_ib_b, f_ib_b):
+def ins_diff_eq(time, ins_state, accel_db, gyro_db):
+
+    # fetch state and INS measurements
+    lld = ins_state.position
+    v_eb_n = ins_state.velocity
+    quat_n_b = ins_state.attitude
+    w_ib_b = gyro_db.get_data_for_epoch(time)
+    f_ib_b = accel_db.get_data_for_epoch(time)
+
+    if w_ib_b is None:
+        raise ValueError(f"Could not find gyro measurement for time {time}")
+    if f_ib_b is None:
+        raise ValueError(f"Could not find accel measurement for time {time}")
 
     # get intermediate vectors
     w_ie_n = compute_w_ie_n(lld[0])
@@ -370,7 +383,7 @@ def ins_diff_eq(lld, quat_n_b, v_eb_n, w_ib_b, f_ib_b):
 
     # position dot
     lld_dot = position_dot(lld, v_eb_n, rm_effective, rn_effective)
-    return lld_dot, vel_dot, att_dot
+    return INSStateSpace(time, lld_dot, vel_dot, att_dot)
 
 def attitude_dot(att, w_nb_b, att_form):
     if att_form == "euler":
