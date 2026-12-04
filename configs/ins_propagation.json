@@ -65,9 +65,9 @@
     }
   },
 
-  "ins_integration":
+  "initial_state":
   {
-    "_comment1": "Configure initial state",
+    "_comment1": "Configure initial state (PVAT)",
     "initial_time": 199.98,
     
     "initial_position": {
@@ -90,6 +90,16 @@
       "form": "quat",
       "units": ["","","",""]
     }
+  },
+
+  "integration":
+  {
+    "_comment": "Choose integration method. Currently available options are 'euler' and 'rk4'",
+    "method": "rk4",
+    "step": -1,
+
+    "_comment0": "Select the attitude state to perform the numerical integration. Available states are 'rpy', 'dcm' or 'quat'",
+    "attitude_form": "quat"
   },
 
   "output": {

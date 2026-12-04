@@ -1,4 +1,7 @@
+""" Module with the numerical integration class """
 from typing import Callable, Any
+
+from src.io.config import NumericalIntegrationMethod
 
 
 class NumericalIntegrator:
@@ -17,15 +20,21 @@ class NumericalIntegrator:
         ValueError: If the integration method is not supported.
     """
 
-    SUPPORTED_METHODS = {"euler", "rk4"}
+    SUPPORTED_METHODS = {
+        NumericalIntegrationMethod.EULER,
+        NumericalIntegrationMethod.RK4
+    }
 
     def __init__(
         self,
-        method: str,
+        method: (str | NumericalIntegrationMethod),
         diff_function: Callable[..., Any],
     ) -> None:
         if not isinstance(diff_function, Callable):
             raise TypeError("diff_function must be callable")
+
+        if isinstance(method, str):
+            method = NumericalIntegrationMethod.init_model(method)
 
         if method not in self.SUPPORTED_METHODS:
             raise ValueError(
@@ -54,7 +63,7 @@ class NumericalIntegrator:
         Returns:
             Any: Estimated state at time t + dt.
         """
-        if self.method == "euler":
+        if self.method == NumericalIntegrationMethod.EULER:
             return self._compute_euler(dt, t, x, *args)
 
         return self._compute_rk4(dt, t, x, *args)
@@ -104,22 +113,22 @@ class NumericalIntegrator:
 
         k2 = self.diff_function(
             t + 0.5 * dt,
-            x + 0.5 * dt * k1,
+            x + k1 * (0.5 * dt),
             *args,
         )
 
         k3 = self.diff_function(
             t + 0.5 * dt,
-            x + 0.5 * dt * k2,
+            x + k2 * (0.5 * dt),
             *args,
         )
 
         k4 = self.diff_function(
             t + dt,
-            x + dt * k3,
+            x + k3 * dt,
             *args,
         )
 
-        x_new = x + (dt / 6.0) * (k1 + 2*k2 + 2*k3 + k4)
+        x_new = x + (k1 + k2*2.0 + k3*2.0 + k4) * (dt / 6.0)
 
         return x_new

@@ -398,16 +398,16 @@ class InsDataManager(Container):
             raise ValueError(f"Provided INS data (gyro and accel) must have the same time array.")
 
         # Import and validate initial time
-        time = float(config_dict.get("ins_integration", "initial_time"))
+        time = float(config_dict.get("initial_state", "initial_time"))
         if len(np.where(time_gyro == time)) != 1:
             raise AttributeError(f"Initial time {time} not available in the gyroscope database, or available multiple times.")
         if len(np.where(time_accel == time)) != 1:
             raise AttributeError(f"Initial time {time} not available in the accelerometer database, or available multiple times.")
 
         # Import initial position
-        init_pos_data = config_dict.get("ins_integration", "initial_position", "data")
-        pos_form = EnumPositionForm.init_model(config_dict.get("ins_integration", "initial_position", "form"))
-        pos_units = config_dict.get("ins_integration", "initial_position", "units")
+        init_pos_data = config_dict.get("initial_state", "initial_position", "data")
+        pos_form = EnumPositionForm.init_model(config_dict.get("initial_state", "initial_position", "form"))
+        pos_units = config_dict.get("initial_state", "initial_position", "units")
 
         log.info(f"Reading initial position data {init_pos_data}, pos_form={pos_form}...")
 
@@ -424,9 +424,9 @@ class InsDataManager(Container):
                                  f"{EnumPositionForm.show_options()}.")
 
         # Import initial attitude
-        init_att_data = config_dict.get("ins_integration", "initial_attitude", "data")
-        att_form = EnumAttitudeForm.init_model(config_dict.get("ins_integration", "initial_attitude", "form"))
-        att_units = config_dict.get("ins_integration", "initial_attitude", "units")
+        init_att_data = config_dict.get("initial_state", "initial_attitude", "data")
+        att_form = EnumAttitudeForm.init_model(config_dict.get("initial_state", "initial_attitude", "form"))
+        att_units = config_dict.get("initial_state", "initial_attitude", "units")
 
         log.info(f"Reading initial attitude data {init_att_data}, att_form={att_form}...")
 
@@ -440,9 +440,9 @@ class InsDataManager(Container):
                 f"Attitude form is currently not available. Only form available is RPY or QUAT.")
 
         # Import initial velocity
-        init_vel_data = config_dict.get("ins_integration", "initial_velocity", "data")
-        vel_frame = EnumVelocityFrame.init_model(config_dict.get("ins_integration", "initial_velocity", "frame"))
-        vel_units = config_dict.get("ins_integration", "initial_velocity", "units")
+        init_vel_data = config_dict.get("initial_state", "initial_velocity", "data")
+        vel_frame = EnumVelocityFrame.init_model(config_dict.get("initial_state", "initial_velocity", "frame"))
+        vel_units = config_dict.get("initial_state", "initial_velocity", "units")
 
         log.info(f"Reading initial velocity data {init_vel_data}, vel_frame={vel_frame}...")
 

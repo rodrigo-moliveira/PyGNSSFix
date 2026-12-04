@@ -18,7 +18,6 @@ class INSStateSpace:
         new_position = self.position + other.position
         new_velocity = self.velocity + other.velocity
         new_attitude = self.attitude + other.attitude
-        new_attitude = quat_normalize(new_attitude)
         return INSStateSpace(self.time, new_position, new_velocity, new_attitude)
 
     def __mul__(self, other):

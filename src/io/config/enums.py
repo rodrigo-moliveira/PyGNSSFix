@@ -442,3 +442,21 @@ class EnumFinDiffMethod(Enum):
     @classmethod
     def show_options(cls):
         return f"'forward-two-point', 'central-two-point', 'forward-three-point', 'backward-three-point', 'central-five-point', 'optimal'"
+
+class NumericalIntegrationMethod(Enum):
+    """ Enumeration for the numerical integration algorithm """
+    EULER = 0
+    RK4 = 1
+
+    @classmethod
+    def init_model(cls, model_str: str):
+        if model_str.lower() == "euler":
+            return NumericalIntegrationMethod.EULER
+        elif model_str.lower() == "rk4":
+            return NumericalIntegrationMethod.RK4
+        else:
+            raise EnumError(f"Unsupported algorithm {model_str}. Available options are {cls.show_options()}.")
+
+    @classmethod
+    def show_options(cls):
+        return f"'euler', 'rk4'"
