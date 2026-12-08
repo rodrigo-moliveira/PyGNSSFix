@@ -412,12 +412,12 @@ class InsDataManager(Container):
         log.info(f"Reading initial position data {init_pos_data}, pos_form={pos_form}...")
 
         if pos_form == EnumPositionForm.POS_LLA:
-            pos_lla = convert_unit(np.array(init_pos_data), pos_units, self.ref_pos.units)
+            pos_lla = convert_unit(np.array(init_pos_data), pos_units, self.est_pos.units)
             pos_lld = base_convertion(pos_lla, sc_lla2lld)
         elif pos_form == EnumPositionForm.POS_LLD:
-            pos_lld = convert_unit(np.array(init_pos_data), pos_units, self.ref_pos.units)
+            pos_lld = convert_unit(np.array(init_pos_data), pos_units, self.est_pos.units)
         elif pos_form == EnumPositionForm.POS_ECEF:
-            pos_ecef = convert_unit(np.array(init_pos_data), pos_units, self.ref_pos_ecef.units)
+            pos_ecef = convert_unit(np.array(init_pos_data), pos_units, self.est_pos_ecef.units)
             pos_lld = base_convertion(pos_ecef, sc_ecef2lld)
         else:
             raise AttributeError(f"Position form is not valid. Should be one of "
@@ -431,7 +431,7 @@ class InsDataManager(Container):
         log.info(f"Reading initial attitude data {init_att_data}, att_form={att_form}...")
 
         if att_form == EnumAttitudeForm.RPY:
-            att_euler = convert_unit(np.array(init_att_data), att_units, self.ref_att_euler.units)
+            att_euler = convert_unit(np.array(init_att_data), att_units, self.est_att_euler.units)
             q_n_b = base_convertion(att_euler, sc_euler2quat)
         elif att_form == EnumAttitudeForm.QUAT:
             q_n_b = np.array(init_att_data)
@@ -447,10 +447,10 @@ class InsDataManager(Container):
         log.info(f"Reading initial velocity data {init_vel_data}, vel_frame={vel_frame}...")
 
         if vel_frame == EnumVelocityFrame.FRAME_N:
-            vel_eb_n = convert_unit(np.array(init_vel_data), vel_units, self.ref_vel_eb_n.units)
+            vel_eb_n = convert_unit(np.array(init_vel_data), vel_units, self.est_vel_eb_n.units)
         elif vel_frame == EnumVelocityFrame.FRAME_E:
-            vel_eb_e = convert_unit(np.array(init_vel_data), vel_units, self.ref_vel_eb_e.units)
-            vel_eb_n = base_convertion(vel_eb_e, sc_vel_e2n, self.init_pva["pos_lld"])
+            vel_eb_e = convert_unit(np.array(init_vel_data), vel_units, self.est_vel_eb_e.units)
+            vel_eb_n = base_convertion(vel_eb_e, sc_vel_e2n, pos_lld)
         else:
             raise AttributeError(
                 f"Velocity frame is currently not available. Only navigation frame N and E is available.")
@@ -474,6 +474,7 @@ class InsDataManager(Container):
             log.info(f"Reading Sensor Emulator Inputs.")
 
             # Input Reference PVA data
+            log.info("Reading reference PVAT data")
             self._read_input_pva()
 
             # Sensor (IMU/GNSS) configuration
@@ -485,18 +486,23 @@ class InsDataManager(Container):
             log.info(f"Reading INS Free Integration Inputs.")
 
             # Read INS measurements
+            log.info("Reading input INS data (IMU and initial PVAT state)")
             self._read_input_ins()
 
             # Input Reference PVA data (for comparison / performance manager)
-            # self._read_input_pva()
+            if config_dict.get("inputs", "read_reference_data") is True:
+                log.info("Reading reference PVAT data")
+                self._read_input_pva()
+            else:
+                log.info("Skip reading reference PVAT data due to user configuration")
 
         else:
             raise IOError(f"Unknown Model {ins_alg}")
 
         if config_dict.get("inputs", "trace_files"):
-            self._trace_files(trace_dir, ins_alg)
+            self._trace_files(trace_dir)
 
-    def _trace_files(self, trace_dir, ins_alg: EnumAlgorithmINS):
+    def _trace_files(self, trace_dir):
         inputs_dir = f"{trace_dir}\\inputs"
         try:
             os.makedirs(inputs_dir)
@@ -504,23 +510,28 @@ class InsDataManager(Container):
             raise IOError(f"Cannot create dir: {inputs_dir}")
 
         # trace data files
-        if ins_alg == EnumAlgorithmINS.SENSOR_EMULATOR:
-            with open(f"{inputs_dir}\\InputPositionLLD.txt", "w", newline="") as file:
+        if not self.ref_pos.is_empty():
+            with open(f"{inputs_dir}\\ReferencePositionLLD.txt", "w", newline="") as file:
                 file.write(self.ref_pos.to_file())
 
-            with open(f"{inputs_dir}\\InputPositionECEF.txt", "w", newline="") as file:
+        if not self.ref_pos_ecef.is_empty():
+            with open(f"{inputs_dir}\\ReferencePositionECEF.txt", "w", newline="") as file:
                 file.write(self.ref_pos_ecef.to_file())
 
-            with open(f"{inputs_dir}\\InputVelocityNED.txt", "w", newline="") as file:
+        if not self.ref_vel_eb_n.is_empty():
+            with open(f"{inputs_dir}\\ReferenceVelocityNED.txt", "w", newline="") as file:
                 file.write(self.ref_vel_eb_n.to_file())
 
-            with open(f"{inputs_dir}\\InputVelocityECEF.txt", "w", newline="") as file:
+        if not self.ref_vel_eb_e.is_empty():
+            with open(f"{inputs_dir}\\ReferenceVelocityECEF.txt", "w", newline="") as file:
                 file.write(self.ref_vel_eb_e.to_file())
 
-            with open(f"{inputs_dir}\\InputAttitudeEuler.txt", "w", newline="") as file:
+        if not self.ref_att_euler.is_empty():
+            with open(f"{inputs_dir}\\ReferenceAttitudeEuler.txt", "w", newline="") as file:
                 file.write(self.ref_att_euler.to_file())
 
-            with open(f"{inputs_dir}\\InputAttitudeQuat.txt", "w", newline="") as file:
+        if not self.ref_att_quat.is_empty():
+            with open(f"{inputs_dir}\\ReferenceAttitudeQuat.txt", "w", newline="") as file:
                 file.write(self.ref_att_quat.to_file())
 
     def save_data(self, directory):

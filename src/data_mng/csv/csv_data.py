@@ -201,3 +201,51 @@ class CSVData:
             return None
 
         return matches.iloc[0, self.data_cols].to_numpy()
+
+    def find_intersect_times(self, other):
+        """
+        Find the time samples that are shared by both data objects.
+
+        The time arrays of ``self`` and ``other`` are compared and the common
+        time instants are identified. A time instant is considered a match if all
+        of its time columns are equal between the two objects (row-wise equality).
+
+        Args:
+            other (src.data_mng.csv.csv_data.CSVData): The other data object whose
+                time samples are to be matched against those of ``self``.
+
+        Returns:
+            tuple: A three-tuple ``(idx_this, idx_other, common_times)`` where
+
+                - ``idx_this`` is the list of row indices into the time array of
+                  ``self`` at which a common time occurs,
+                - ``idx_other`` is the list of row indices into the time array of
+                  ``other`` at which a common time occurs, and
+                - ``common_times`` is the list of the shared time instants.
+
+            The three lists are aligned, i.e. ``idx_this[k]``, ``idx_other[k]``,
+            and ``common_times[k]`` all refer to the same shared time instant.
+
+        Note:
+            If a time instant appears more than once in ``self``, only the first
+            occurrence is used. If there are no shared time samples, three empty
+            lists are returned.
+        """
+        if len(self.time_cols) != len(other.time_cols):
+            raise ValueError(f"The number of time columns must match between the two CSVData objects (got lengths {len(self.time_cols)} and {len(other.time_cols)}).")
+        this_time = self.to_time_array().to_numpy()
+        other_time = other.to_time_array().to_numpy()
+
+        common_times = []
+        idx_this = []
+        idx_other = []
+
+        for i, t1 in enumerate(other_time):
+            matches = np.where(np.all(this_time == t1, axis=1))[0]
+
+            if len(matches) > 0:
+                common_times.append(t1)
+                idx_other.append(i)
+                idx_this.append(matches[0])
+
+        return idx_this, idx_other, common_times

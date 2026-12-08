@@ -2,6 +2,7 @@ import os
 import numpy as np
 from src.common_log import get_logger, POST_PROC_LOG
 from src.io.config import config_dict
+from src.models.error_analysis.error import compute_error_dynamic
 from src.models.frames import sc_lld2ecef, base_convertion
 from src.models.plots.plot_gnss import plot_3D_trajectory
 from src.models.plots.utils import show_all, plot_1D
@@ -52,12 +53,12 @@ class INSPerformanceManager:
             self.log.info(f"Creating directory to store plots {plot_dir}...")
             os.makedirs(plot_dir)
 
-        #if config_dict.get("performance_evaluation", "run_error_computation"):
-        #    self.log.info("Running Task: Processing estimation errors...")
-        #    try:
-        #        self._process_errors(post_proc_dir)
-        #    except Exception as e:
-        #        self.log.error(f"Error when processing estimation errors due to: {e}")
+        if config_dict.get("performance_evaluation", "run_error_computation"):
+            self.log.info("Running Task: Processing estimation errors...")
+            try:
+                self._process_errors(post_proc_dir)
+            except Exception as e:
+                self.log.error(f"Error when processing estimation errors due to: {e}")
 
         #if config_dict.get("performance_evaluation", "run_residual_analysis"):
         #    self.log.info("Running Task: Processing residual analysis...")
@@ -84,14 +85,15 @@ class INSPerformanceManager:
     def _plot(self, plot_dir):
         self.log.info("Plotting position data...")
         self._plot_pos("ref_pos", plot_dir, "ref")
-        #self._plot_pos("pos", plot_dir, "est")
+        #self._plot_pos("est_pos", plot_dir, "est")
 
         self.log.info("Plotting velocity data...")
         self._plot_vel("ref_vel_eb_n", plot_dir, "ref")
-        #self._plot_vel("vel", plot_dir, "est")
+        #self._plot_vel("est_vel_eb_n", plot_dir, "est")
 
         self.log.info("Plotting attitude data...")
         self._plot_att("ref_att_euler", plot_dir, "ref")
+        #self._plot_att("est_att_quat", plot_dir, "est")
 
         self.log.info("Plotting IMU data...")
         self._plot_imu("true_gyro", plot_dir, "true")
@@ -261,6 +263,15 @@ class INSPerformanceManager:
                      set_legend=True)
         return ax
 
+    def _plot_error2(self, time_array, error_array, label_list, ylabel,title):
+        n_epochs, n_axis = error_array.shape
+        ax = None
+        for idx in range(n_axis):
+            ax = plot_1D(time_array, error_array[:, idx], ax=ax, label=f"{label_list[idx]}",
+                         x_label="Simulation Time (sec)", y_label=ylabel,
+                         set_legend=True,title=title)
+        return ax
+
 
     def _save_figure(self, plot_dir, ax):
         """ Saves the figure to a file. """
@@ -271,3 +282,22 @@ class INSPerformanceManager:
                 ax.figure.savefig(plot_path, format='png')
             else:
                 self.log.warning(f"File {plot_path} already exists.")
+
+    def _process_errors(self, post_proc_dir):
+        ref_pos_data = self.data_manager.get_data("ref_pos")
+        est_pos_data = self.data_manager.get_data("est_pos")
+        common_times, error_pos = compute_error_dynamic(ref_pos_data, est_pos_data)
+        self._plot_error2(common_times, error_pos, ["x", "y", "z"], "position error [m]", "Estimated position error")
+
+        ref_vel_eb_n = self.data_manager.get_data("ref_vel_eb_n")
+        est_vel_eb_n = self.data_manager.get_data("est_vel_eb_n")
+        common_times, error_vel = compute_error_dynamic(ref_vel_eb_n, est_vel_eb_n)
+        self._plot_error2(common_times, error_vel, ["n", "e", "d"], "velocity error [m/s]", "Estimated velocity error (N frame)")
+
+        ref_att_quat = self.data_manager.get_data("ref_att_quat")
+        est_att_quat = self.data_manager.get_data("est_att_quat")
+        common_times, error_att = compute_error_dynamic(ref_att_quat, est_att_quat)
+        self._plot_error2(common_times, error_att, ["q1", "q2", "q3", "q4"], "Attitude quaternion error []",
+                          "Estimated attitude quaternion q_n^b error")
+
+        #if pos_data.is_empty():

@@ -60,6 +60,57 @@ def compute_error_static(est_data, true_data, true_pos, local="ENU"):
     return error_matrix_ecef, error_matrix_local, list(cov_ecef), list(cov_local)
 
 
+def compute_error_dynamic(ref_data, est_data):
+    """
+    Compute the element-wise error between reference and estimated data.
+
+    The two data objects are aligned on their common time samples and the
+    error is defined as ``ref - est`` at each of those shared time instants.
+    This is a dynamic, sample-by-sample comparison of the full data arrays
+    (no interpolation), so it is only meaningful when both datasets are sampled
+    on the same instants.
+
+    Args:
+        ref_data (src.data_mng.csv.csv_data.CSVData): The reference (truth)
+            data object in CSVData format.
+        est_data (src.data_mng.csv.csv_data.CSVData): The estimated data
+            object in CSVData format.
+
+    Returns:
+        tuple: A ``(common_times, errors)`` pair where
+
+            - ``common_times`` is the sequence of time instants shared by
+              both data objects, and
+            - ``errors`` is a 2D numpy array of shape
+              ``(num_common_times, num_columns)`` where each row is the
+              element-wise difference ``ref - est`` at the corresponding
+              time instant.
+
+    Note:
+        This function requires that both datasets share at least one common
+        time sample. If there are no intersecting times, an empty ``errors``
+        array is returned.
+    """
+    idx_ref, idx_est, common_times = ref_data.find_intersect_times(est_data)
+
+    ref_matrix = ref_data.to_data_array().to_numpy()
+    est_matrix = est_data.to_data_array().to_numpy()
+
+    errors = []
+
+    for i in range(len(common_times)):
+        # Get corresponding data rows
+        data_ref = ref_matrix[idx_ref[i], :]
+        data_est = est_matrix[idx_est[i], :]
+
+        # Compute difference
+        error = data_ref - data_est
+
+        errors.append(error)
+
+    errors = np.asarray(errors)
+    return common_times, errors
+
 def compute_rms_error(error_matrix, start_index=0):
     """
     Computes the Root Mean Square (RMS) Error for the provided error matrix time series.
