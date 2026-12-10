@@ -14,6 +14,8 @@
   "inputs": {
     "trace_files": true,
 
+    "read_reference_data": true,
+
     "_comment1": "Select Input data files",
     "reference_position": {
       "file": "datasets/ins/test_pva/InputPositionECEF.txt",
@@ -94,12 +96,17 @@
 
   "integration":
   {
-    "_comment": "Choose integration method. Currently available options are 'euler' and 'rk4'",
+    "_comment0": "Choose integration method. Currently available options are 'euler' and 'rk4'",
     "method": "rk4",
+
+    "_comment1": "Select the time step for the integration. Must be multiple of the IMU time step. Set to -1 to use the IMU period.",
     "step": -1,
 
-    "_comment0": "Select the attitude state to perform the numerical integration. Available states are 'rpy', 'dcm' or 'quat'",
-    "attitude_form": "quat"
+    "_comment2": "Select the attitude state to perform the numerical integration. Available states are 'rpy', 'dcm' or 'quat'",
+    "attitude_form": "quat",
+
+    "_comment3": "Select the last integration epoch (set to -1 to integrate until the last IMU measurement time)",
+    "last_integration_epoch": -1
   },
 
   "output": {

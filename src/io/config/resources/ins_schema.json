@@ -47,6 +47,8 @@
       "properties": {
         "trace_files": {"type": "boolean"},
 
+        "read_reference_data": {"type": "boolean"},
+
         "reference_position": {
           "type": "object",
           "properties": {
@@ -82,15 +84,26 @@
         },
         "gps_sensor_file": {
           "type": "string"
+        },
+
+        "imu": {
+          "type": "object",
+          "properties": {
+            "accelerometer_file": {"type": "string"},
+            "gyroscope_file": {"type": "string"}
+          },
+          "required": ["accelerometer_file", "gyroscope_file"]
         }
       },
       "required": [
         "trace_files",
+        "read_reference_data",
         "reference_position",
         "reference_velocity",
         "reference_attitude",
         "imu_sensor_file",
-        "gps_sensor_file"
+        "gps_sensor_file",
+        "imu"
       ]
     },
 
@@ -124,6 +137,52 @@
       "required": ["attitude", "velocity"]
     },
 
+    "initial_state":{
+      "type": "object",
+      "properties": {
+        "initial_time": {"type": "number"},
+        "initial_position": {
+          "type": "object",
+          "properties": {
+            "data": {"type": "array", "minItems": 3, "maxItems": 3},
+            "form": {"type": "string", "enum": ["LLA", "LLD", "ECEF"]},
+            "units": {"type": "array"}
+          },
+          "required": ["data", "form", "units"]
+        },
+        "initial_velocity": {
+          "type": "object",
+          "properties": {
+            "data": {"type": "array", "minItems": 3, "maxItems": 3},
+            "frame": {"type": "string", "enum": ["n", "b", "e"]},
+            "units": {"type": "array"}
+          },
+          "required": ["data", "frame", "units"]
+        },
+        "initial_attitude": {
+          "type": "object",
+          "properties": {
+            "data": {"type": "array", "minItems": 3, "maxItems": 4},
+            "form": {"type": "string", "enum": ["quat", "rpy"]},
+            "units": {"type": "array"}
+          },
+          "required": ["data", "form", "units"]
+        }
+      },
+      "required": ["initial_time", "initial_position", "initial_velocity", "initial_attitude"]
+    },
+
+    "integration":{
+      "type": "object",
+      "properties": {
+        "method": {"type": "string", "enum": ["euler", "rk4"]},
+        "step": {"type": "number"},
+        "attitude_form": {"type": "string", "enum": ["quat", "rpy", "dcm"]},
+        "last_integration_epoch": {"type": "number"}
+      },
+      "required": ["method", "step", "attitude_form", "last_integration_epoch"]
+    },
+
     "output": {
         "type": "object",
         "properties": {
@@ -141,6 +200,8 @@
     "algorithm",
     "inputs",
     "sensor_emulator",
+    "initial_state",
+    "integration",
     "output",
     "performance_evaluation"
   ]
