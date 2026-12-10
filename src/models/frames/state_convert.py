@@ -262,3 +262,77 @@ def sc_euler2dcm(data_in):
         dcm = euler2dcm(euler)
         data_out[t, :] = dcm.flatten()
     return data_out
+
+def sc_dcm2quat(data_in):
+    """
+    Convert DCMs to quaternions.
+
+    Converts each input DCM matrix (flattened to 9 elements) to a quaternion
+    using the DCM-to-quaternion transformation.
+
+    Args:
+        data_in (numpy.ndarray): Array of DCMs with shape (N, 9), where each
+            row contains a flattened 3x3 direction cosine matrix (row-major
+            order). The DCMs describe the rotation from the reference frame
+            to the body frame.
+
+    Returns:
+        numpy.ndarray: Array of quaternions with shape (N, 4), using the
+            scalar-last convention [qx, qy, qz, qw].
+    """
+    data_out = np.zeros((len(data_in), 4))
+    for t in range(data_in.shape[0]):
+        dcm = np.array(data_in[t, :]).reshape((3, 3))
+        quat = dcm2quat(dcm)
+        data_out[t, :] = quat
+    return data_out
+
+def sc_dcm2euler(data_in):
+    """
+    Convert DCMs to Euler angles.
+
+    Converts each input DCM matrix (flattened to 9 elements) to Euler angles
+    using the DCM-to-Euler-angle transformation.
+
+    Args:
+        data_in (numpy.ndarray): Array of DCMs with shape (N, 9), where each
+            row contains a flattened 3x3 direction cosine matrix (row-major
+            order). The DCMs describe the rotation from the reference frame
+            to the body frame.
+
+    Returns:
+        numpy.ndarray: Array of Euler angles with shape (N, 3), where each
+            row contains roll, pitch, and yaw, respectively. The angles
+            describe the rotation from the reference frame to the body frame,
+            following the 3-2-1 (yaw-pitch-roll) rotation sequence.
+    """
+    data_out = np.zeros((len(data_in), 3))
+    for t in range(data_in.shape[0]):
+        dcm = np.array(data_in[t, :]).reshape((3, 3))
+        euler = dcm2euler(dcm)
+        data_out[t, :] = euler
+    return data_out
+
+def sc_quat2dcm(data_in):
+    """
+    Convert quaternions to DCMs.
+
+    Converts each input quaternion to a direction cosine matrix using the
+    quaternion-to-DCM transformation.
+
+    Args:
+        data_in (numpy.ndarray): Array of quaternions with shape (N, 4),
+            using the scalar-last convention [qx, qy, qz, qw].
+
+    Returns:
+        numpy.ndarray: Array of DCMs with shape (N, 9), where each row
+            contains a flattened 3x3 direction cosine matrix (row-major
+            order). The DCMs describe the rotation from the reference frame
+            to the body frame.
+    """
+    data_out = np.zeros((len(data_in), 9))
+    for t in range(data_in.shape[0]):
+        quat = data_in[t, :]
+        dcm = quat2dcm(quat)
+        data_out[t, :] = dcm.flatten()
+    return data_out

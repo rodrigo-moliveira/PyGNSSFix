@@ -358,6 +358,7 @@ class EnumAttitudeForm(Enum):
     """ Enumeration for the Attitude Form """
     RPY = 0
     QUAT = 1
+    DCM = 2
 
     @classmethod
     def init_model(cls, model_str: str):
@@ -365,12 +366,14 @@ class EnumAttitudeForm(Enum):
             return EnumAttitudeForm.RPY
         elif model_str.lower() == "quat":
             return EnumAttitudeForm.QUAT
+        elif model_str.lower() == "dcm":
+            return EnumAttitudeForm.DCM
         else:
             raise EnumError(f"Unsupported algorithm {model_str}. Available options are {cls.show_options()}.")
 
     @classmethod
     def show_options(cls):
-        return f"'RPY', 'QUAT'"
+        return f"'RPY', 'QUAT', 'DCM'"
 
 
 class EnumAttitudeDiffState(Enum):

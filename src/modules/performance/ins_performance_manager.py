@@ -287,7 +287,13 @@ class INSPerformanceManager:
         ref_pos_data = self.data_manager.get_data("ref_pos")
         est_pos_data = self.data_manager.get_data("est_pos")
         common_times, error_pos = compute_error_dynamic(ref_pos_data, est_pos_data)
-        self._plot_error2(common_times, error_pos, ["x", "y", "z"], "position error [m]", "Estimated position error")
+        self._plot_error2(common_times, error_pos, ["lat", "long", "down"], "position error [rad,rad,m]", "Estimated position error LLD")
+
+        ref_pos_ecef_data = self.data_manager.get_data("ref_pos_ecef")
+        est_pos_ecef_data = self.data_manager.get_data("est_pos_ecef")
+        common_times, error_pos = compute_error_dynamic(ref_pos_ecef_data, est_pos_ecef_data)
+        self._plot_error2(common_times, error_pos, ["x", "y", "z"], "position error [m]",
+                          "Estimated position error ECEF")
 
         ref_vel_eb_n = self.data_manager.get_data("ref_vel_eb_n")
         est_vel_eb_n = self.data_manager.get_data("est_vel_eb_n")
@@ -299,5 +305,11 @@ class INSPerformanceManager:
         common_times, error_att = compute_error_dynamic(ref_att_quat, est_att_quat)
         self._plot_error2(common_times, error_att, ["q1", "q2", "q3", "q4"], "Attitude quaternion error []",
                           "Estimated attitude quaternion q_n^b error")
+
+        ref_att_euler = self.data_manager.get_data("ref_att_euler")
+        est_att_euler = self.data_manager.get_data("est_att_euler")
+        common_times, error_att = compute_error_dynamic(ref_att_euler, est_att_euler)
+        self._plot_error2(common_times, error_att, ["roll", "pitch", "yaw"], "Attitude euler angle error [rad]",
+                          "Estimated RPY euler angle n^b error")
 
         #if pos_data.is_empty():

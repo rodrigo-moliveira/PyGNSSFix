@@ -3,6 +3,7 @@
 import numpy as np
 import scipy
 
+from src.constants import PI
 from src.utils.math_utils import require_len_array, require_len_matrix, skew_symmetric2vector
 
 
@@ -103,6 +104,64 @@ def dcm2euler(dcm):
     roll = np.arctan2(dcm[1, 2], dcm[2, 2])
 
     return np.array([roll, pitch, yaw])
+
+def dcm_normalize(dcm: np.ndarray) -> np.ndarray:
+    """ Orthonormalize a DCM using singular value decomposition.
+
+    Args:
+        dcm (numpy.ndarray):
+            3x3 direction cosine rotation matrix
+
+    Returns:
+        numpy.ndarray:
+            normalized 3x3 direction cosine rotation matrix
+
+    Raises:
+        ArraySizeError:
+            If `dcm` does not have the required shape (3x3).
+    """
+    require_len_matrix(dcm)
+
+    U, _, Vt = np.linalg.svd(dcm)
+
+    D = np.eye(3)
+    D[2, 2] = np.linalg.det(U @ Vt)
+
+    return U @ D @ Vt
+
+#def orthonormalize_dcm(dcm: np.ndarray) -> np.ndarray:
+#    """Orthonormalize a direction cosine matrix using Gram-Schmidt."""
+#
+#    c1 = dcm[:, 0]
+#    c2 = dcm[:, 1]
+#
+#   c1 = c1 / np.linalg.norm(c1)
+#
+#    c2 = c2 - np.dot(c1, c2) * c1
+#    c2 = c2 / np.linalg.norm(c2)
+#
+#    c3 = np.cross(c1, c2)
+#
+#    return np.column_stack((c1, c2, c3))
+
+def euler_normalize(euler: np.ndarray) -> np.ndarray:
+    """ Wrap angles to the interval [-pi, pi).
+
+        Args:
+            euler (numpy.ndarray):
+                euler angle array (length 3)
+
+        Returns:
+            numpy.ndarray:
+                normalized euler angle array
+
+        Raises:
+            ArraySizeError:
+                If `euler` does not have the required shape (3).
+        """
+    require_len_array(euler, length=3)
+
+    return (euler + PI) % (2.0 * PI) - PI
 
 
 def quat_normalize(q):

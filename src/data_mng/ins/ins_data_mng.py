@@ -345,7 +345,7 @@ class InsDataManager(Container):
             att_euler = base_convertion(att_quat, sc_quat2euler)
         else:
             raise AttributeError(
-                f"Attitude form is currently not available. Only form available is RPY.")
+                f"Input attitude form is currently not available. Only forms available are RPY and QUAT.")
 
         self.ref_att_euler.update_data_array(att_euler)
         self.ref_att_quat.update_data_array(att_quat)
@@ -431,13 +431,13 @@ class InsDataManager(Container):
         log.info(f"Reading initial attitude data {init_att_data}, att_form={att_form}...")
 
         if att_form == EnumAttitudeForm.RPY:
-            att_euler = convert_unit(np.array(init_att_data), att_units, self.est_att_euler.units)
-            q_n_b = base_convertion(att_euler, sc_euler2quat)
+            att = convert_unit(np.array(init_att_data), att_units, self.est_att_euler.units)
+            # q_n_b = base_convertion(att_euler, sc_euler2quat)
         elif att_form == EnumAttitudeForm.QUAT:
-            q_n_b = np.array(init_att_data)
+            att = np.array(init_att_data)
         else:
             raise AttributeError(
-                f"Attitude form is currently not available. Only form available is RPY or QUAT.")
+                f"Input attitude form is currently not available. Only forms available are RPY and QUAT.")
 
         # Import initial velocity
         init_vel_data = config_dict.get("initial_state", "initial_velocity", "data")
@@ -454,7 +454,7 @@ class InsDataManager(Container):
         else:
             raise AttributeError(
                 f"Velocity frame is currently not available. Only navigation frame N and E is available.")
-        self.init_pva = INSStateSpace(time, pos_lld, vel_eb_n, q_n_b)
+        self.init_pva = INSStateSpace(time, pos_lld, vel_eb_n, att, att_form)
 
     def read_inputs(self, ins_alg: EnumAlgorithmINS, trace_dir):
         """
