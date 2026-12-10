@@ -5,7 +5,8 @@ import numpy as np
 
 from src.constants import EARTH_ROTATION
 from src.data_mng.ins.ins_state_space import INSStateSpace
-from src.models.frames import frames, quat_multiply, quat_inverse, quat2dcm
+from src.io.config import EnumAttitudeForm
+from src.models.frames import frames, quat_multiply, quat_inverse
 from src.utils.math_utils import vector2skew_symmetric, skew_symmetric2vector
 
 w_ie_e = np.array([0, 0, EARTH_ROTATION])  # in rad/s. This vector is also w_ie_i, although this is not needed
@@ -352,11 +353,51 @@ def compute_imu_readouts(lld, w_nb_b, v_eb_n, v_eb_n_dot, c_nb):
 # N-Frame Mechanization Equations (Integration) #
 #################################################
 def ins_diff_eq(time, ins_state, accel_db, gyro_db):
+    """
+    Compute the n-frame INS mechanization (time derivative) of the INS state.
+
+    This function evaluates the inertial navigation kinematics equations of motion
+    for the navigation (n-) frame representation, i.e. it returns the time
+    derivative of the current INSStateSpace (the position, velocity and attitude).
+    It combines the current state with the inertial measurements (specific force
+    and gyro rate) to mechanize the navigation solution forward in time.
+
+    The following n-frame quantities are computed internally and used to form
+    the derivatives:
+
+    - Earth rotation rate w_ie_n.
+    - Transport rate w_en_n (with the corresponding effective Earth radii) and
+      geodetic position in the Earth-centered frame.
+    - Gravity vector expressed in the n-frame g_n.
+    - The navigation-to-body DCM C_nb and the body-to-navigation rate w_nb_b.
+
+    Args:
+        time: The time instant at which the state derivatives are to be
+            evaluated. Must match a valid measurement epoch in both
+            accel_db and gyro_db.
+        ins_state (INSStateSpace): The current n-frame INS state whose
+            derivatives are to be computed.
+        accel_db (CSVData): Data object from which the specific force f_ib_b is
+            retrieved via get_data_for_epoch().
+        gyro_db (CSVData): Data object from which the body-frame angular rate w_ib_b is
+            retrieved via get_data_for_epoch().
+
+    Returns:
+        INSStateSpace: A new state at the same time whose components are the
+            time derivatives of the input state: position derivative (in LLD
+            units), velocity derivative v_eb_n_dot, and attitude derivative
+            (in the same attitude form as ins_state).
+
+    Raises:
+        ValueError: If a gyro or accelerometer measurement for ``time`` cannot
+            be found.
+    """
 
     # fetch state and INS measurements
-    lld = ins_state.position
-    v_eb_n = ins_state.velocity
-    quat_n_b = ins_state.attitude
+    lld = ins_state.position # lat, long, down
+    v_eb_n = ins_state.velocity # velocity in n frame
+    att_n_b = ins_state.attitude # from n to b
+    att_form = ins_state.attitude_form
     w_ib_b = gyro_db.get_data_for_epoch(time)
     f_ib_b = accel_db.get_data_for_epoch(time)
 
@@ -372,22 +413,60 @@ def ins_diff_eq(time, ins_state, accel_db, gyro_db):
         frames.geodetic2cartesian(lld[0], lld[1], -lld[2]))  # remember that altitude is positive downwards!
     g_eb_e = frames.grav_acceleration(r_eb_e, mode="earth")
     c_en = frames.latlon2dcm_e_ned(lld[0], lld[1])  # matrix from e to n
-    c_nb = quat2dcm(quat_n_b) # from n to b
+    c_nb = ins_state.return_attitude_form(EnumAttitudeForm.DCM) # dcm from n to b
     w_nb_b = w_ib_b - c_nb @ (w_en_n + w_ie_n)
 
     # attitude dot
-    att_dot = attitude_dot(quat_n_b, w_nb_b, "quat")
+    att_dot = attitude_dot(att_n_b, w_nb_b, att_form=att_form)
 
     # velocity dot
     vel_dot = velocity_dot(w_en_n, w_ie_n, c_nb.T, f_ib_b, c_en @ g_eb_e, v_eb_n)
 
     # position dot
     lld_dot = position_dot(lld, v_eb_n, rm_effective, rn_effective)
-    return INSStateSpace(time, lld_dot, vel_dot, att_dot)
+    return INSStateSpace(time, lld_dot, vel_dot, att_dot, att_form)
 
 def attitude_dot(att, w_nb_b, att_form):
-    if att_form == "euler":
-        phi, theta, psi = att
+    """
+    Compute the time derivative of the attitude for a given representation.
+
+    Given the current attitude and the body-frame navigation-to-body rate
+    w_nb_b, the corresponding time derivative of the attitude is computed.
+    The exact formula depends on att_form:
+
+    - RPY: Euler angle kinematic equations for roll-pitch-yaw:
+        roll_dot  = (w_nb^b[1] * sin(roll) + w_nb^b[2] * cos(roll)) * tan(pitch) + w_nb^b[0]
+        pitch_dot = w_nb^b[1] * cos(roll) - w_nb^b[2] * sin(roll)
+        yaw_dot   = (w_nb^b[1] * sin(roll) + w_nb^b[2] * cos(roll)) / cos(pitch)
+
+        where w_nb^b has the x,y,z components (w_nb^b[0], w_nb^b[1], w_nb^b[2])
+
+    - DCM: The kinematics DCM equation is used:
+        d(C_n^b)/dt = -Skew(w_nb^b) @ C_n^b
+
+    - QUAT: The kinematics quaternion equation is used:
+        d(q_n^b)/dt = 1/2 * w_nb^b ⊗ q_n^b
+
+    where Skew(v) is the 3x3 skew-symmetric cross-product matrix of vector v.
+
+    Args:
+        att (numpy.ndarray): The current attitude. Shape depends on
+            att_form: 3-element Euler angle vector for RPY, 3x3 DCM for
+            DCM, or 4-element quaternion for QUAT.
+        w_nb_b (numpy.ndarray): The body-frame navigation-to-body angular
+            rate w_nb_b (3 elements).
+        att_form (EnumAttitudeForm): The attitude representation (RPY, DCM, or
+            QUAT) that att uses.
+
+    Returns:
+        numpy.ndarray: The time derivative of the attitude in the same form as
+            att.
+
+    Raises:
+        ValueError: If att_form is not one of RPY, DCM, or QUAT.
+    """
+    if att_form == EnumAttitudeForm.RPY:
+        phi, theta, psi = att[:]
 
         phi_dot = (w_nb_b[1] * np.sin(phi) + w_nb_b[2] * np.cos(phi)) * np.tan(theta) + w_nb_b[0]
         theta_dot = w_nb_b[1] * np.cos(phi) - w_nb_b[2] * np.sin(phi)
@@ -395,15 +474,15 @@ def attitude_dot(att, w_nb_b, att_form):
 
         att_dot = np.array([phi_dot, theta_dot, psi_dot])
 
-    elif att_form == "dcm":
-        # d(C_n^b)/dt = -C_n^b * Skew_nb^b
+    elif att_form == EnumAttitudeForm.DCM:
+        # d(C_n^b)/dt = -Skew_nb^b * C_n^b
         c_nb = att
         skew_nb_b = vector2skew_symmetric(w_nb_b)
-        dcm_dot = -c_nb @ skew_nb_b
+        dcm_dot = -skew_nb_b @ c_nb
 
         att_dot = dcm_dot
 
-    elif att_form == "quat":
+    elif att_form == EnumAttitudeForm.QUAT:
         # q_dot = 1/2 * w_nb^b ⊗ q_n^b
         q_n_b = att
         w_nb_b_quat = np.array([w_nb_b[0], w_nb_b[1], w_nb_b[2], 0.0])
@@ -419,6 +498,33 @@ def attitude_dot(att, w_nb_b, att_form):
 
 
 def velocity_dot(w_en_n, w_ie_n, c_bn, f_ib_b, g_n, v_eb_n):
+    """
+    Compute the n-frame velocity time derivative (velocity mechanization).
+
+    Evaluates the n-frame velocity differential equation:
+
+        d(v_eb^n)/dt = C_b^n @ f_ib^b + g_n - (Skew(w_en^n) + 2 * Skew(w_ie^n)) * v_eb_n
+
+    i.e. the gravity term plus the transformed specific force minus the
+    Coriolis/transport rotation acting on the current velocity.
+
+    Args:
+        w_en_n (numpy.ndarray): The n-frame Earth transport rate w_en_n
+            (3 elements).
+        w_ie_n (numpy.ndarray): The n-frame Earth rotation rate w_ie_n
+            (3 elements).
+        c_bn (numpy.ndarray): Body-to-navigation direction cosine matrix
+            C_bn (3x3).
+        f_ib_b (numpy.ndarray): The body-frame specific force (accelerometer
+            measurement) f_ib_b (3 elements).
+        g_n (numpy.ndarray): The n-frame gravity vector g_n (3 elements).
+        v_eb_n (numpy.ndarray): The current n-frame velocity v_eb_n
+            (3 elements).
+
+    Returns:
+        numpy.ndarray: The n-frame velocity time derivative v_eb_n_dot
+            (3 elements).
+    """
 
     # compute skew matrices
     skew_en_n = vector2skew_symmetric(w_en_n)
@@ -429,6 +535,37 @@ def velocity_dot(w_en_n, w_ie_n, c_bn, f_ib_b, g_n, v_eb_n):
     return v_eb_n_dot
 
 def position_dot(lld, v_eb_n, rm_effective, rn_effective):
+    """
+    Compute the n-frame position (LLD) time derivative (position mechanization).
+
+    Converts the n-frame velocity into the time derivatives of the
+    latitude-longitude-down (LLD) position using the local effective Earth
+    radii:
+
+        lat_dot   = v_north / R_M
+        lon_dot   = v_east  / (R_N * cos(lat))
+        down_dot  = v_down
+
+    where v_north, v_east, and v_down are the north, east, and down
+    components of the n-frame velocity, R_M is the effective Meridian
+    radius, and R_N is the effective Prime-vertical radius.
+
+    Args:
+        lld (numpy.ndarray): The current position as
+            latitude-longitude-down (3 elements). The latitude is used to
+            scale the longitude rate.
+        v_eb_n (numpy.ndarray): The current n-frame velocity v_eb_n with
+            components ordered as (north, east, down) (3 elements).
+        rm_effective (float): The effective Meridian Earth radius R_M at the
+            current position.
+        rn_effective (float): The effective Prime-vertical Earth radius R_N
+            at the current position.
+
+    Returns:
+        numpy.ndarray: The position time derivative as
+            [lat_dot, lon_dot, down_dot] (3 elements), in the same order as
+            the input LLD vector.
+    """
 
     # get lat, lon and down dots
     lat_dot = v_eb_n[0] / rm_effective
