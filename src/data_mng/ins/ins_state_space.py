@@ -1,6 +1,7 @@
 """ Module with the INS State Representation """
 
-import datetime, numpy
+import datetime
+import numpy as np
 from src.io.config import EnumAttitudeForm
 from src.models.frames import sc_euler2dcm, sc_euler2quat, sc_quat2euler, sc_dcm2euler, sc_dcm2quat, sc_quat2dcm, \
     base_convertion, quat_normalize, dcm_normalize, euler_normalize
@@ -82,14 +83,14 @@ class INSStateSpace:
         """
         if not isinstance(time, (datetime.datetime, float)):
             raise TypeError("time must be a datetime.datetime instance or a float")
-        if not isinstance(position, numpy.ndarray) or len(position) != 3:
+        if not isinstance(position, np.ndarray) or len(position) != 3:
             raise TypeError("position must be a numpy.ndarray instance of size 3")
-        if not isinstance(velocity, numpy.ndarray) or len(velocity) != 3:
-            raise TypeError("velocity must be a numpy.ndarray instance of size 3")
+        if not isinstance(velocity, np.ndarray) or len(velocity) != 3:
+            raise TypeError("velocity must be a np.ndarray instance of size 3")
         if not isinstance(attitude_form, EnumAttitudeForm):
             raise TypeError("attitude_form must be an EnumAttitudeForm enumeration")
-        if not isinstance(attitude, numpy.ndarray):
-            raise TypeError("attitude must be a numpy.ndarray instance")
+        if not isinstance(attitude, np.ndarray):
+            raise TypeError("attitude must be a np.ndarray instance")
 
         if attitude_form == EnumAttitudeForm.RPY and len(attitude) != 3:
             raise TypeError(f"attitude form is set to RPY but length is not 3 (length={len(attitude)})")
@@ -140,6 +141,34 @@ class INSStateSpace:
         new_velocity = self.velocity + other.velocity
         new_attitude = self.attitude + other.attitude
         return INSStateSpace(self.time, new_position, new_velocity, new_attitude, self.attitude_form)
+
+    def __sub__(self, other):
+        """
+        Subtract two INS states element-wise.
+
+        Both operands must be at the same time instant and use the same attitude
+        form, since the attitude components (Euler angles, DCM, or quaternion) are
+        only meaningful to combine element-wise within one representation.
+
+        Args:
+            other (INSStateSpace): The INSStateSpace instance to subtracted to this instance.
+
+        Returns:
+            INSStateSpace: A new state whose position, velocity, and attitude are the
+                element-wise subtracts of the two operands, sharing the operands' time and
+                attitude form.
+
+        Raises:
+            TypeError: If ``other`` is not an INSStateSpace instance, or if the two
+                instances use different attitude forms.
+            AttributeError: If the two states are not at the same time instant.
+        """
+        other_copy = other.copy()
+
+        other_copy.position = -other_copy.position
+        other_copy.velocity = -other_copy.velocity
+        other_copy.attitude = -other_copy.attitude
+        return self + other_copy
 
     def __mul__(self, other):
         """
@@ -274,3 +303,183 @@ class INSStateSpace:
         if new_attitude_form == EnumAttitudeForm.DCM:
             new_att = new_att.reshape((3, 3))
         return new_att
+
+    def to_array(self):
+        return np.concatenate((self.position, self.velocity, self.attitude))
+
+
+class INSStateSpaceExtended(INSStateSpace):
+    """
+    Extended INS state representation including the state transition matrix (STM).
+
+    This class extends :class:`INSStateSpace` by carrying, in addition to the
+    time, position, velocity, and attitude (all in the navigation n-frame),
+    the state transition matrix (STM). The STM is used in error-state INS
+    (e.g. Kalman filter) mechanization to propagate the linearised error
+    dynamics forward in time alongside the nominal state.
+
+    The STM describes how small perturbations in the state are propagated
+    from one integration step to the next. Its shape depends on the
+    integration method and the selected state vector layout (e.g. a 15x15
+    matrix for a standard 15-state error model).
+
+    Attributes:
+        stm (numpy.ndarray): The state transition matrix for the current
+            integration step. Its shape is method- and state-vector-dependent
+            (e.g. (15, 15) for a standard 15-state error model).
+    """
+    def __init__(
+        self,
+        state: INSStateSpace,
+        stm: np.ndarray,
+    ):
+        """
+        Initialize the extended n-frame INS state from a base state and an STM.
+
+        All time, position, velocity, attitude, and attitude-form fields are
+        copied from the provided base state object. The state transition
+        matrix is stored additionally.
+
+        Args:
+            state (INSStateSpace): The base n-frame INS state whose time,
+                position, velocity, attitude, and attitude form are inherited.
+            stm (numpy.ndarray): The state transition matrix for the current
+                integration step.
+        """
+        super().__init__(
+            time=state.time,
+            position=state.position,
+            velocity=state.velocity,
+            attitude=state.attitude,
+            attitude_form=state.attitude_form
+        )
+
+        self.stm = stm
+
+    def __add__(self, other):
+        """
+        Add this extended state to another state, combining the STM.
+
+        Supports addition with both :class:`INSStateSpaceExtended` (where the
+        STMs are added element-wise) and plain :class:`INSStateSpace` (where
+        the STM of ``self`` is carried over unchanged).
+
+        Args:
+            other: The object to add. Must be either an
+                :class:`INSStateSpaceExtended` or an :class:`INSStateSpace`.
+
+        Returns:
+            INSStateSpaceExtended: A new extended state whose nominal
+                components are the sum of the two operands and whose STM is
+                the element-wise sum (if ``other`` is extended) or unchanged
+                (if ``other`` is a plain INSStateSpace).
+
+        Raises:
+            TypeError: If ``other`` is not an INSStateSpace or
+                INSStateSpaceExtended instance, or if the two states are at
+                different time instants or use different attitude forms.
+
+        Returns:
+            NotImplemented: If ``other`` is not a recognized INS state type.
+        """
+        if isinstance(other, INSStateSpaceExtended):
+            stm = self.stm + other.stm
+
+        elif isinstance(other, INSStateSpace):
+            stm = self.stm.copy()
+
+        else:
+            return NotImplemented
+
+        state = super().__add__(other)
+
+        return INSStateSpaceExtended(
+            state=state,
+            stm=stm,
+        )
+
+    def __sub__(self, other):
+        """
+        Subtract another state from this extended state.
+
+        Supports subtraction with both :class:`INSStateSpaceExtended` (where
+        the STMs are subtracted element-wise) and plain :class:`INSStateSpace`
+        (where the STM of ``self`` is carried over unchanged).
+
+        Args:
+            other: The object to subtract. Must be either an
+                :class:`INSStateSpaceExtended` or an :class:`INSStateSpace`.
+
+        Returns:
+            INSStateSpaceExtended: A new extended state whose nominal
+                components are the difference of the two operands and whose
+                STM is the element-wise difference (if ``other`` is extended)
+                or unchanged (if ``other`` is a plain INSStateSpace).
+
+        Raises:
+            TypeError: If ``other`` is not an INSStateSpace or
+                INSStateSpaceExtended instance, or if the two states are at
+                different time instants or use different attitude forms.
+
+        Returns:
+            NotImplemented: If ``other`` is not a recognized INS state type.
+        """
+        if isinstance(other, INSStateSpaceExtended):
+            stm = self.stm - other.stm
+
+        elif isinstance(other, INSStateSpace):
+            stm = self.stm.copy()
+
+        else:
+            return NotImplemented
+
+        state = super().__sub__(other)
+
+        return INSStateSpaceExtended(
+            state=state,
+            stm=stm,
+        )
+
+    def __mul__(self, scalar):
+        """
+        Scale the extended state and its STM by a scalar.
+
+        Both the nominal state components (position, velocity, attitude) and
+        the state transition matrix are scaled by ``scalar``. The time instant
+        and attitude form are carried over unchanged.
+
+        Args:
+            scalar (int or float): The scalar to multiply the state and STM
+                by.
+
+        Returns:
+            INSStateSpaceExtended: A new extended state whose nominal
+                components and STM are all scaled by ``scalar``.
+
+        Raises:
+            TypeError: If ``scalar`` is not an int or float.
+        """
+
+        state = super().__mul__(scalar)
+
+        return INSStateSpaceExtended(
+            state=state,
+            stm=self.stm * scalar,
+        )
+
+    __rmul__ = __mul__
+
+    def copy(self):
+        """
+        Create a deep copy of this extended INS state.
+
+        A new :class:`INSStateSpaceExtended` is returned with independent
+        copies of all state components and the state transition matrix.
+
+        Returns:
+            INSStateSpaceExtended: A new extended state with the same time,
+                position, velocity, attitude, attitude form, and STM as this
+                instance.
+        """
+        state = super().copy()
+        return INSStateSpaceExtended(state, self.stm.copy())

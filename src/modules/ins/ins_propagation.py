@@ -3,9 +3,10 @@ import os
 import numpy as np
 
 from src.common_log import get_logger, INS_ALG_LOG
+from src.data_mng.ins.ins_state_space import INSStateSpace, INSStateSpaceExtended
 from src.io.config import config_dict, NumericalIntegrationMethod, EnumAttitudeForm
 from src.models.frames import base_convertion, sc_vel_n2e, sc_lld2ecef
-from src.models.frames.mechanization import ins_diff_eq
+from src.models.frames.mechanization import ins_diff_eq, ins_state_stm_function
 from src.utils.integrator import NumericalIntegrator
 
 
@@ -42,7 +43,7 @@ class INSPropagation:
         self.method = NumericalIntegrationMethod.init_model(config_dict.get("integration", "method"))
         self.att_form = EnumAttitudeForm.init_model(config_dict.get("integration", "attitude_form"))
         self.step_config = config_dict.get("integration", "step")
-
+        self.compute_stm = config_dict.get("integration", "compute_STM")
 
     def __str__(self):
         return "INS Propagation Algorithm"
@@ -174,13 +175,14 @@ class INSPropagation:
         - Attitude: as a quaternion (scalar-last, [qx, qy, qz, qw]) and as
           roll-pitch-yaw Euler angles.
         - Time: extracted from each state.
+        - Optionally writes the propagated STM to a trace file.
 
         All converted arrays are then registered with the corresponding
         ``data_manager`` output objects via their ``init_data`` method.
 
         Args:
-            state_list (list[INSStateSpace]): The list of propagated INS states
-                to be stored. Each element must be an INSStateSpace instance
+            state_list (list[INSStateSpace | INSStateSpaceExtended]): The list of propagated INS states
+                to be stored. Each element must be an INSStateSpace/INSStateSpaceExtended instance
                 holding the position (LLD), velocity (v_eb_n), attitude, and
                 time for one time step.
         """
@@ -192,6 +194,11 @@ class INSPropagation:
         vel_eb_n = np.zeros((n, 3))
         vel_eb_e = np.zeros((n, 3))
         time_list = np.zeros((n, 1))
+
+        if isinstance(state_list[0], INSStateSpaceExtended) and self.trace_dir is not None:
+            fh = open(f"{self.trace_dir}/StateTransitionMatrix.txt","w")
+        else:
+            fh = None
 
         for idx, state in enumerate(state_list):
             # Position
@@ -209,6 +216,9 @@ class INSPropagation:
             # Time
             time_list[idx, 0] = state.time
 
+            if fh is not None:
+                fh.write(f"{state.time}\n{np.array2string(state.stm,max_line_width=1000)}\n\n\n")
+
         # Create all data_manager outputs
         self.data_manager.est_pos.init_data(time_list, pos_lld)
         self.data_manager.est_pos_ecef.init_data(time_list, pos_ecef)
@@ -217,9 +227,15 @@ class INSPropagation:
         self.data_manager.est_att_quat.init_data(time_list, att_quat)
         self.data_manager.est_att_euler.init_data(time_list, att_euler)
 
+        if fh is not None:
+            fh.close()
+
     def compute(self):
         """ Main function for the INSPropagation algorithm to execute. """
-        integrator = NumericalIntegrator(self.method, ins_diff_eq)
+        if self.compute_stm is True:
+            integrator = NumericalIntegrator(self.method, ins_state_stm_function)
+        else:
+            integrator = NumericalIntegrator(self.method, ins_diff_eq)
 
         # Get IMU Measurements
         gyro = self.data_manager.get_data("gyro")
@@ -240,15 +256,20 @@ class INSPropagation:
         init_pva = self.data_manager.get_data("init_pva")
         self.log.info(f"Initial State: {str(init_pva)}")
 
+        state = init_pva.copy()
+        state.change_attitude_form(self.att_form)
+
         # Integrated state list
-        state_list = [init_pva.copy()]
+        if self.compute_stm is True:
+            state_extended = INSStateSpaceExtended(state, np.eye(10))
+            state_list = [state_extended]
+        else:
+            state_list = [state]
 
         # loop variables
         t = init_pva.time
         state = state_list[0]
         next_t = t + step
-
-        state.change_attitude_form(self.att_form)
 
         while next_t < stop_time:
             self.log.info(f"propagating state from time {t} to {next_t}.")

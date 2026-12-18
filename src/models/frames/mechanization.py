@@ -4,7 +4,7 @@
 import numpy as np
 
 from src.constants import EARTH_ROTATION
-from src.data_mng.ins.ins_state_space import INSStateSpace
+from src.data_mng.ins.ins_state_space import INSStateSpace, INSStateSpaceExtended
 from src.io.config import EnumAttitudeForm
 from src.models.frames import frames, quat_multiply, quat_inverse
 from src.utils.math_utils import vector2skew_symmetric, skew_symmetric2vector
@@ -573,3 +573,64 @@ def position_dot(lld, v_eb_n, rm_effective, rn_effective):
     d_dot = v_eb_n[2]
 
     return np.array([lat_dot, lon_dot, d_dot])
+
+###################################################
+# Integration of State Transition Matrix Dynamics #
+###################################################
+
+def compute_state_fin_diff(state, accel, gyro):
+    # TODO: add docstrings
+    # Perturbation test
+    df_dx = np.zeros((10, 10))
+
+    # Position
+    for idx, pert in enumerate([0.001, 0.001, 0.001]):
+        pert_pos_1 = np.zeros(3)
+        pert_pos_2 = np.zeros(3)
+        pert_pos_1[idx] = pert
+        pert_pos_2[idx] = -pert
+        state_pert1 = state + INSStateSpace(state.time, pert_pos_1, np.array([0.0, 0.0, 0.0]),
+                                            np.array([0.0, 0.0, 0.0, 0.0]), EnumAttitudeForm.QUAT)
+        state_pert2 = state + INSStateSpace(state.time, pert_pos_2, np.array([0.0, 0.0, 0.0]),
+                                            np.array([0.0, 0.0, 0.0, 0.0]), EnumAttitudeForm.QUAT)
+        diff1 = ins_diff_eq(state.time, state_pert1, accel, gyro)
+        diff2 = ins_diff_eq(state.time, state_pert2, accel, gyro)
+        F = (diff1 - diff2) * (1.0 / 2.0 / pert)  # is column or row?
+        df_dx[:, idx] = F.to_array()
+
+    # Velocity
+    for idx, pert in enumerate([0.001, 0.001, 0.001]):
+        pert_vel_1 = np.zeros(3)
+        pert_vel_2 = np.zeros(3)
+        pert_vel_1[idx] = pert
+        pert_vel_2[idx] = -pert
+        state_pert1 = state + INSStateSpace(state.time, np.array([0.0, 0.0, 0.0]), pert_vel_1,
+                                            np.array([0.0, 0.0, 0.0, 0.0]), EnumAttitudeForm.QUAT)
+        state_pert2 = state + INSStateSpace(state.time, np.array([0.0, 0.0, 0.0]), pert_vel_2,
+                                            np.array([0.0, 0.0, 0.0, 0.0]), EnumAttitudeForm.QUAT)
+        diff1 = ins_diff_eq(state.time, state_pert1, accel, gyro)
+        diff2 = ins_diff_eq(state.time, state_pert2, accel, gyro)
+        F = (diff1 - diff2) * (1.0 / 2.0 / pert)  # is column or row?
+        df_dx[:, idx + 3] = F.to_array()
+
+    # Attitude
+    for idx, pert in enumerate([0.001, 0.001, 0.001, 0.001]):
+        pert_att_1 = np.zeros(4)
+        pert_att_2 = np.zeros(4)
+        pert_att_1[idx] = pert
+        pert_att_2[idx] = -pert
+        state_pert1 = state + INSStateSpace(state.time, np.array([0.0, 0.0, 0.0]),
+                                            np.array([0.0, 0.0, 0.0]), pert_att_1, EnumAttitudeForm.QUAT)
+        state_pert2 = state + INSStateSpace(state.time, np.array([0.0, 0.0, 0.0]),
+                                            np.array([0.0, 0.0, 0.0]), pert_att_2, EnumAttitudeForm.QUAT)
+        diff1 = ins_diff_eq(state.time, state_pert1, accel, gyro)
+        diff2 = ins_diff_eq(state.time, state_pert2, accel, gyro)
+        F = (diff1 - diff2) * (1.0 / 2.0 / pert)
+        df_dx[:, idx + 6] = F.to_array()
+    return df_dx
+
+def ins_state_stm_function(time, state_ext, accel_db, gyro_db):
+    # TODO: add docstrings
+    state_diff = ins_diff_eq(time, state_ext, accel_db, gyro_db)
+    stm_diff = compute_state_fin_diff(state_ext, accel_db, gyro_db)
+    return INSStateSpaceExtended(state_diff, stm_diff)
